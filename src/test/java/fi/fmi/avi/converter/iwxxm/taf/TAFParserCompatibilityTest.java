@@ -42,22 +42,25 @@ public class TAFParserCompatibilityTest implements IWXXMConverterTests {
     private final String resourceDirectory;
     private final ConversionSpecification<String, TAF> stringSpecification;
     private final ConversionSpecification<Document, TAF> domSpecification;
+    private final ConversionSpecification<TAF, Document> domSerializer;
 
     public TAFParserCompatibilityTest(final String version, final String resourceDirectory,
             final ConversionSpecification<String, TAF> stringSpecification,
-            final ConversionSpecification<Document, TAF> domSpecification) {
+                                      final ConversionSpecification<Document, TAF> domSpecification,
+                                      final ConversionSpecification<TAF, Document> domSerializer) {
         this.resourceDirectory = resourceDirectory;
         this.stringSpecification = stringSpecification;
         this.domSpecification = domSpecification;
+        this.domSerializer = domSerializer;
     }
 
     @Parameterized.Parameters(name = "IWXXM {0}")
     public static Collection<Object[]> versions() {
         return Arrays.asList(new Object[][] {
                 { "3.0", "/fi/fmi/avi/converter/iwxxm/v3_0/", IWXXMConverter.IWXXM30_STRING_TO_TAF_POJO,
-                        IWXXMConverter.IWXXM30_DOM_TO_TAF_POJO },
+                        IWXXMConverter.IWXXM30_DOM_TO_TAF_POJO, IWXXMConverter.TAF_POJO_TO_IWXXM30_DOM},
                 { "2025-2", "/fi/fmi/avi/converter/iwxxm/v2025_2/taf/", IWXXMConverter.IWXXM2025_2_STRING_TO_TAF_POJO,
-                        IWXXMConverter.IWXXM2025_2_DOM_TO_TAF_POJO }
+                        IWXXMConverter.IWXXM2025_2_DOM_TO_TAF_POJO, IWXXMConverter.TAF_POJO_TO_IWXXM2025_2_DOM}
         });
     }
 
@@ -72,6 +75,46 @@ public class TAFParserCompatibilityTest implements IWXXMConverterTests {
         if (context != null) {
             context.close();
         }
+    }
+
+    private static void replaceWithReference(final Element property, final String id) {
+        property.setTextContent("");
+        property.setAttributeNS("http://www.w3.org/1999/xlink", "xlink:href", "#" + id);
+    }
+
+    @Test
+    public void baseForecastResolvesCloudFromChangeForecast() throws Exception {
+        final Document xml = readDocumentFromResource(resourceDirectory + "taf-A5-1.xml");
+        final Element cloud = (Element) xml.getElementsByTagNameNS(xml.getDocumentElement().getNamespaceURI(), "cloud").item(0);
+        final Element target = (Element) xml.getElementsByTagNameNS(xml.getDocumentElement().getNamespaceURI(), "AerodromeCloudForecast").item(1);
+        replaceWithReference(cloud, target.getAttributeNS("http://www.opengis.net/gml/3.2", "id"));
+
+        final TAF taf = assertThatConversionResult(converter.convertMessage(xml, domSpecification))
+                .isSuccessful().getMessage();
+        assertThat(taf.getBaseForecast().get().getCloud()).isPresent().isEqualTo(taf.getChangeForecasts().get().get(0).getCloud());
+        assertThatConversionResult(converter.convertMessage(taf, domSerializer)).isSuccessful();
+    }
+
+    @Test
+    public void unresolvedForecastReferencesFailConversion() throws Exception {
+        for (final String name : new String[]{"cloud", "baseForecast", "changeForecast"}) {
+            final Document xml = readDocumentFromResource(resourceDirectory + "taf-A5-1.xml");
+            replaceWithReference((Element) xml.getElementsByTagNameNS(xml.getDocumentElement().getNamespaceURI(), name).item(0), "missing");
+            assertThatConversionResult(converter.convertMessage(xml, domSpecification))
+                    .hasIssue(ConversionIssue.Severity.ERROR, ConversionIssue.Type.MISSING_DATA, "#missing")
+                    .hasStatus(ConversionResult.Status.FAIL);
+        }
+    }
+
+    @Test
+    public void cloudReferenceToWrongTypeFailsConversion() throws Exception {
+        final Document xml = readDocumentFromResource(resourceDirectory + "taf-A5-1.xml");
+        final Element cloud = (Element) xml.getElementsByTagNameNS(xml.getDocumentElement().getNamespaceURI(), "cloud").item(0);
+        final String id = xml.getDocumentElement().getAttributeNS("http://www.opengis.net/gml/3.2", "id");
+        replaceWithReference(cloud, id);
+        assertThatConversionResult(converter.convertMessage(xml, domSpecification))
+                .hasIssue(ConversionIssue.Severity.ERROR, ConversionIssue.Type.SYNTAX, "#" + id)
+                .hasStatus(ConversionResult.Status.FAIL);
     }
 
     @Test

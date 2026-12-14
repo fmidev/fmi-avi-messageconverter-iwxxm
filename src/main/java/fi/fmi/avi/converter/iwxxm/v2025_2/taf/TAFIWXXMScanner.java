@@ -1,44 +1,26 @@
 package fi.fmi.avi.converter.iwxxm.v2025_2.taf;
 
-import static fi.fmi.avi.converter.iwxxm.taf.TAFBaseForecastProperties.Name.TEMPERATURES;
-import static fi.fmi.avi.converter.iwxxm.taf.TAFForecastProperties.Name.CLOUD_AND_VISIBILITY_OK;
-import static fi.fmi.avi.converter.iwxxm.taf.TAFForecastProperties.Name.CLOUD_FORECAST;
-import static fi.fmi.avi.converter.iwxxm.taf.TAFForecastProperties.Name.SURFACEWIND;
-import static fi.fmi.avi.converter.iwxxm.taf.TAFProperties.Name.AERODROME;
-import static fi.fmi.avi.converter.iwxxm.taf.TAFProperties.Name.BASE_FORECAST;
-import static fi.fmi.avi.converter.iwxxm.taf.TAFProperties.Name.CHANGE_FORECAST;
-import static fi.fmi.avi.converter.iwxxm.taf.TAFProperties.Name.VALID_TIME;
-
-import java.util.ArrayList;
-import java.util.List;
-
-import javax.xml.namespace.QName;
-
 import fi.fmi.avi.converter.ConversionHints;
 import fi.fmi.avi.converter.ConversionIssue;
 import fi.fmi.avi.converter.IssueList;
 import fi.fmi.avi.converter.iwxxm.GenericReportProperties;
 import fi.fmi.avi.converter.iwxxm.IWXXMNamespaceContext;
 import fi.fmi.avi.converter.iwxxm.ReferredObjectRetrievalContext;
-import fi.fmi.avi.converter.iwxxm.taf.TAFBaseForecastProperties;
-import fi.fmi.avi.converter.iwxxm.taf.TAFChangeForecastProperties;
-import fi.fmi.avi.converter.iwxxm.taf.TAFCloudForecastProperties;
-import fi.fmi.avi.converter.iwxxm.taf.TAFForecastProperties;
-import fi.fmi.avi.converter.iwxxm.taf.TAFProperties;
-import fi.fmi.avi.converter.iwxxm.taf.TAFScanningSupport;
+import fi.fmi.avi.converter.iwxxm.taf.*;
 import fi.fmi.avi.converter.iwxxm.v2025_2.AbstractIWXXM20252Scanner;
+import fi.fmi.avi.model.AviationCodeListUser;
 import fi.fmi.avi.model.CloudLayer;
 import fi.fmi.avi.model.SurfaceWind;
 import fi.fmi.avi.model.taf.TAFAirTemperatureForecast;
-import icao.iwxxm2025_2.AerodromeAirTemperatureForecastPropertyType;
-import icao.iwxxm2025_2.AerodromeAirTemperatureForecastType;
-import icao.iwxxm2025_2.AerodromeCloudForecastType;
-import icao.iwxxm2025_2.AerodromeSurfaceWindForecastType;
-import icao.iwxxm2025_2.CloudLayerPropertyType;
-import icao.iwxxm2025_2.LengthWithNilReasonType;
-import icao.iwxxm2025_2.MeteorologicalAerodromeForecastPropertyType;
-import icao.iwxxm2025_2.MeteorologicalAerodromeForecastType;
-import icao.iwxxm2025_2.TAFType;
+import icao.iwxxm2025_2.*;
+
+import javax.xml.namespace.QName;
+import java.util.ArrayList;
+import java.util.List;
+
+import static fi.fmi.avi.converter.iwxxm.taf.TAFBaseForecastProperties.Name.TEMPERATURES;
+import static fi.fmi.avi.converter.iwxxm.taf.TAFForecastProperties.Name.*;
+import static fi.fmi.avi.converter.iwxxm.taf.TAFProperties.Name.*;
 
 public class TAFIWXXMScanner extends AbstractIWXXM20252Scanner {
     public static List<ConversionIssue> collectTAFProperties(final TAFType input, final ReferredObjectRetrievalContext refCtx, final TAFProperties properties,
@@ -58,25 +40,25 @@ public class TAFIWXXMScanner extends AbstractIWXXM20252Scanner {
                     .ifPresent(aerodrome -> properties.set(AERODROME, aerodrome));
         }
 
-        if (input.getBaseForecast() != null) {
-            if (input.getBaseForecast().getMeteorologicalAerodromeForecast() == null) {
-                // Leave BASE_FORECAST absent for NIL reports.
+        final MeteorologicalAerodromeForecastPropertyType base = input.getBaseForecast();
+        if (base != null) {
+            if (base.getHref() == null && base.getNilReason().contains(AviationCodeListUser.CODELIST_VALUE_NIL_REASON_MISSING)) {
                 return issueList;
             }
-            final TAFBaseForecastProperties baseForecastProperties = new TAFBaseForecastProperties();
-
-            setTAFBaseForecastProperties(baseForecastProperties, input.getBaseForecast().getMeteorologicalAerodromeForecast(), issueList, refCtx, hints);
-            properties.set(BASE_FORECAST, baseForecastProperties);
+            TAFScanningSupport.resolveForecast(base, base.getHref(), MeteorologicalAerodromeForecastType.class, refCtx, issueList).ifPresent(forecast -> {
+                final TAFBaseForecastProperties baseProperties = new TAFBaseForecastProperties();
+                setTAFBaseForecastProperties(baseProperties, forecast, issueList, refCtx, hints);
+                properties.set(BASE_FORECAST, baseProperties);
+            });
         }
 
         final List<TAFChangeForecastProperties> changeForecasts = new ArrayList<>();
-
-        for (final MeteorologicalAerodromeForecastPropertyType forecast : input.getChangeForecast()) {
-            final TAFChangeForecastProperties changeForecastProperties = new TAFChangeForecastProperties();
-
-            setTAFChangeForecastProperties(changeForecastProperties, forecast.getMeteorologicalAerodromeForecast(), refCtx, issueList, hints);
-
-            changeForecasts.add(changeForecastProperties);
+        for (final MeteorologicalAerodromeForecastPropertyType change : input.getChangeForecast()) {
+            TAFScanningSupport.resolveForecast(change, change.getHref(), MeteorologicalAerodromeForecastType.class, refCtx, issueList).ifPresent(forecast -> {
+                final TAFChangeForecastProperties changeProperties = new TAFChangeForecastProperties();
+                setTAFChangeForecastProperties(changeProperties, forecast, refCtx, issueList, hints);
+                changeForecasts.add(changeProperties);
+            });
         }
         properties.set(CHANGE_FORECAST, changeForecasts);
 
@@ -100,9 +82,6 @@ public class TAFIWXXMScanner extends AbstractIWXXM20252Scanner {
 
     private static void setTAFChangeForecastProperties(final TAFChangeForecastProperties props, final MeteorologicalAerodromeForecastType input,
             final ReferredObjectRetrievalContext refCtx, final List<ConversionIssue> issueList, final ConversionHints hints) {
-        if (input == null) {
-            return;
-        }
         TAFScanningSupport.collectChangeForecastProperties(input.getPhenomenonTime(),
                 input.getChangeIndicator() == null ? null : input.getChangeIndicator().value(), props, issueList, refCtx);
 
@@ -130,8 +109,9 @@ public class TAFIWXXMScanner extends AbstractIWXXM20252Scanner {
             final TAFCloudForecastProperties prop = new TAFCloudForecastProperties();
             prop.set(TAFCloudForecastProperties.Name.NO_SIGNIFICANT_CLOUD, true);
             props.set(CLOUD_FORECAST, prop);
-        } else if (input.getCloud() != null && input.getCloud().getNilReason().isEmpty() && input.getCloud().getAerodromeCloudForecast() != null) {
-            props.set(CLOUD_FORECAST, setCloudForecast(input.getCloud().getAerodromeCloudForecast(), issueList, refCtx));
+        } else if (input.getCloud() != null && input.getCloud().getNilReason().isEmpty()) {
+            TAFScanningSupport.resolveForecast(input.getCloud(), input.getCloud().getHref(), AerodromeCloudForecastType.class, refCtx, issueList)
+                    .ifPresent(cloud -> props.set(CLOUD_FORECAST, setCloudForecast(cloud, issueList, refCtx)));
         }
     }
 

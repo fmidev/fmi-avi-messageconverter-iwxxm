@@ -7,6 +7,7 @@ import fi.fmi.avi.converter.iwxxm.GenericReportProperties;
 import fi.fmi.avi.converter.iwxxm.ReferredObjectRetrievalContext;
 import fi.fmi.avi.converter.iwxxm.taf.*;
 import fi.fmi.avi.converter.iwxxm.v3_0.AbstractIWXXM30Scanner;
+import fi.fmi.avi.model.AviationCodeListUser;
 import fi.fmi.avi.model.CloudLayer;
 import fi.fmi.avi.model.SurfaceWind;
 import fi.fmi.avi.model.taf.TAFAirTemperatureForecast;
@@ -37,25 +38,25 @@ public class TAFIWXXMScanner extends AbstractIWXXM30Scanner {
                     .ifPresent(aerodrome -> properties.set(AERODROME, aerodrome));
         }
 
-        if (input.getBaseForecast() != null) {
-            if (input.getBaseForecast().getMeteorologicalAerodromeForecast() == null) {
-                // Leave BASE_FORECAST absent for NIL reports.
+        final MeteorologicalAerodromeForecastPropertyType base = input.getBaseForecast();
+        if (base != null) {
+            if (base.getHref() == null && base.getNilReason().contains(AviationCodeListUser.CODELIST_VALUE_NIL_REASON_MISSING)) {
                 return issueList;
             }
-            final TAFBaseForecastProperties baseForecastProperties = new TAFBaseForecastProperties();
-
-            setTAFBaseForecastProperties(baseForecastProperties, input.getBaseForecast().getMeteorologicalAerodromeForecast(), issueList, refCtx, hints);
-            properties.set(BASE_FORECAST, baseForecastProperties);
+            TAFScanningSupport.resolveForecast(base, base.getHref(), MeteorologicalAerodromeForecastType.class, refCtx, issueList).ifPresent(forecast -> {
+                final TAFBaseForecastProperties baseProperties = new TAFBaseForecastProperties();
+                setTAFBaseForecastProperties(baseProperties, forecast, issueList, refCtx, hints);
+                properties.set(BASE_FORECAST, baseProperties);
+            });
         }
 
         final List<TAFChangeForecastProperties> changeForecasts = new ArrayList<>();
-
-        for (final MeteorologicalAerodromeForecastPropertyType forecast : input.getChangeForecast()) {
-            final TAFChangeForecastProperties changeForecastProperties = new TAFChangeForecastProperties();
-
-            setTAFChangeForecastProperties(changeForecastProperties, forecast.getMeteorologicalAerodromeForecast(), refCtx, issueList, hints);
-
-            changeForecasts.add(changeForecastProperties);
+        for (final MeteorologicalAerodromeForecastPropertyType change : input.getChangeForecast()) {
+            TAFScanningSupport.resolveForecast(change, change.getHref(), MeteorologicalAerodromeForecastType.class, refCtx, issueList).ifPresent(forecast -> {
+                final TAFChangeForecastProperties changeProperties = new TAFChangeForecastProperties();
+                setTAFChangeForecastProperties(changeProperties, forecast, refCtx, issueList, hints);
+                changeForecasts.add(changeProperties);
+            });
         }
         properties.set(CHANGE_FORECAST, changeForecasts);
 
@@ -79,9 +80,6 @@ public class TAFIWXXMScanner extends AbstractIWXXM30Scanner {
 
     private static void setTAFChangeForecastProperties(final TAFChangeForecastProperties props, final MeteorologicalAerodromeForecastType input,
             final ReferredObjectRetrievalContext refCtx, final List<ConversionIssue> issueList, final ConversionHints hints) {
-        if (input == null) {
-            return;
-        }
         TAFScanningSupport.collectChangeForecastProperties(input.getPhenomenonTime(),
                 input.getChangeIndicator() == null ? null : input.getChangeIndicator().value(), props, issueList, refCtx);
 
@@ -109,8 +107,9 @@ public class TAFIWXXMScanner extends AbstractIWXXM30Scanner {
             final TAFCloudForecastProperties prop = new TAFCloudForecastProperties();
             prop.set(TAFCloudForecastProperties.Name.NO_SIGNIFICANT_CLOUD, true);
             props.set(CLOUD_FORECAST, prop);
-        } else if (input.getCloud() != null && input.getCloud().getNilReason().isEmpty() && input.getCloud().getAerodromeCloudForecast() != null) {
-            props.set(CLOUD_FORECAST, setCloudForecast(input.getCloud().getAerodromeCloudForecast(), issueList));
+        } else if (input.getCloud() != null && input.getCloud().getNilReason().isEmpty()) {
+            TAFScanningSupport.resolveForecast(input.getCloud(), input.getCloud().getHref(), AerodromeCloudForecastType.class, refCtx, issueList)
+                    .ifPresent(cloud -> props.set(CLOUD_FORECAST, setCloudForecast(cloud, issueList)));
         }
     }
 

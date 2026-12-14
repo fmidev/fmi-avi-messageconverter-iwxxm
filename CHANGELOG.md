@@ -29,6 +29,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Omit conflicting prevailing visibility from CAVOK base forecasts while reporting a conversion warning.
 - Resolve GML time period references and handle cloud codes with a nil reason without failing TAF parsing.
 - Distinguish absent from explicitly nil vertical visibility when parsing IWXXM 3.0 TAFs.
+- Resolve local references to cloud, base and change forecasts when parsing IWXXM 3.0 and 2025-2 TAFs.
 
 ### Security
 

@@ -4,22 +4,14 @@ import fi.fmi.avi.converter.ConversionHints;
 import fi.fmi.avi.converter.ConversionIssue;
 import fi.fmi.avi.converter.iwxxm.AbstractIWXXMScanner;
 import fi.fmi.avi.converter.iwxxm.ReferredObjectRetrievalContext;
-import fi.fmi.avi.model.AviationCodeListUser;
-import fi.fmi.avi.model.CloudLayer;
-import fi.fmi.avi.model.PartialOrCompleteTimeInstant;
-import fi.fmi.avi.model.PartialOrCompleteTimePeriod;
-import fi.fmi.avi.model.SurfaceWind;
-import fi.fmi.avi.model.Weather;
+import fi.fmi.avi.model.*;
 import fi.fmi.avi.model.immutable.CloudLayerImpl;
 import fi.fmi.avi.model.immutable.SurfaceWindImpl;
 import fi.fmi.avi.model.taf.TAFAirTemperatureForecast;
 import fi.fmi.avi.model.taf.immutable.TAFAirTemperatureForecastImpl;
-import net.opengis.gml32.MeasureType;
-import net.opengis.gml32.ReferenceType;
-import net.opengis.gml32.TimeInstantPropertyType;
-import net.opengis.gml32.TimePeriodPropertyType;
-import net.opengis.gml32.TimePeriodType;
+import net.opengis.gml32.*;
 
+import java.lang.Boolean;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -29,6 +21,22 @@ import java.util.Optional;
 public final class TAFScanningSupport extends AbstractIWXXMScanner {
     private TAFScanningSupport() {
         throw new AssertionError();
+    }
+
+    public static <T> Optional<T> resolveForecast(final Object property, final String href, final Class<T> type,
+                                                  final ReferredObjectRetrievalContext refCtx, final List<ConversionIssue> issues) {
+        try {
+            final Optional<T> forecast = resolveProperty(property, type, refCtx);
+            if (!forecast.isPresent()) {
+                issues.add(new ConversionIssue(ConversionIssue.Severity.ERROR, ConversionIssue.Type.MISSING_DATA,
+                        href == null ? "Missing " + type.getSimpleName() : "Unresolved forecast reference: " + href));
+            }
+            return forecast;
+        } catch (final IllegalArgumentException e) {
+            issues.add(new ConversionIssue(ConversionIssue.Severity.ERROR, ConversionIssue.Type.SYNTAX,
+                    "Expected " + type.getSimpleName() + " at forecast reference " + href, e));
+            return Optional.empty();
+        }
     }
 
     public static void collectIssueTime(final TimeInstantPropertyType input, final TAFProperties properties,
