@@ -1,10 +1,6 @@
 package fi.fmi.avi.converter.iwxxm.taf;
 
-import fi.fmi.avi.converter.AviMessageConverter;
-import fi.fmi.avi.converter.ConversionHints;
-import fi.fmi.avi.converter.ConversionIssue;
-import fi.fmi.avi.converter.ConversionResult;
-import fi.fmi.avi.converter.ConversionSpecification;
+import fi.fmi.avi.converter.*;
 import fi.fmi.avi.converter.iwxxm.IWXXMConverterTests;
 import fi.fmi.avi.converter.iwxxm.IWXXMTestConfiguration;
 import fi.fmi.avi.converter.iwxxm.conf.IWXXMConverter;
@@ -234,6 +230,20 @@ public class TAFParserCompatibilityTest implements IWXXMConverterTests {
                     assertThat(change.getPeriodOfChange().getEndTime()).flatMap(PartialOrCompleteTimeInstant::getCompleteTime)
                             .contains(ZonedDateTime.parse("2012-08-16T08:00Z"));
                 });
+    }
+
+    @Test
+    public void explicitlyNilVerticalVisibilityIsMissing() throws Exception {
+        final Document xml = readDocumentFromResource(resourceDirectory + "taf-no-significant-weather-or-cloud.xml");
+        final Element visibility = (Element) xml.getElementsByTagNameNS(xml.getDocumentElement().getNamespaceURI(), "verticalVisibility").item(0);
+        visibility.setTextContent("");
+        visibility.setAttributeNS("http://www.w3.org/2001/XMLSchema-instance", "xsi:nil", "true");
+        visibility.setAttribute("nilReason", CODELIST_VALUE_NIL_REASON_UNKNOWN);
+
+        final TAF taf = assertThatConversionResult(converter.convertMessage(xml, domSpecification)).isSuccessful().getMessage();
+        final CloudForecast cloud = taf.getChangeForecasts().get().get(1).getCloud().get();
+        assertThat(cloud.isVerticalVisibilityMissing()).isTrue();
+        assertThat(cloud.getVerticalVisibility()).isEmpty();
     }
 
     @Test

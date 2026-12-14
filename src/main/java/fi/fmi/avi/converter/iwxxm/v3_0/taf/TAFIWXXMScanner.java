@@ -1,40 +1,23 @@
 package fi.fmi.avi.converter.iwxxm.v3_0.taf;
 
-import static fi.fmi.avi.converter.iwxxm.taf.TAFBaseForecastProperties.Name.TEMPERATURES;
-import static fi.fmi.avi.converter.iwxxm.taf.TAFForecastProperties.Name.CLOUD_AND_VISIBILITY_OK;
-import static fi.fmi.avi.converter.iwxxm.taf.TAFForecastProperties.Name.CLOUD_FORECAST;
-import static fi.fmi.avi.converter.iwxxm.taf.TAFForecastProperties.Name.SURFACEWIND;
-import static fi.fmi.avi.converter.iwxxm.taf.TAFProperties.Name.AERODROME;
-import static fi.fmi.avi.converter.iwxxm.taf.TAFProperties.Name.BASE_FORECAST;
-import static fi.fmi.avi.converter.iwxxm.taf.TAFProperties.Name.CHANGE_FORECAST;
-import static fi.fmi.avi.converter.iwxxm.taf.TAFProperties.Name.VALID_TIME;
-
-import java.util.ArrayList;
-import java.util.List;
-
 import fi.fmi.avi.converter.ConversionHints;
 import fi.fmi.avi.converter.ConversionIssue;
 import fi.fmi.avi.converter.IssueList;
 import fi.fmi.avi.converter.iwxxm.GenericReportProperties;
 import fi.fmi.avi.converter.iwxxm.ReferredObjectRetrievalContext;
-import fi.fmi.avi.converter.iwxxm.taf.TAFBaseForecastProperties;
-import fi.fmi.avi.converter.iwxxm.taf.TAFChangeForecastProperties;
-import fi.fmi.avi.converter.iwxxm.taf.TAFCloudForecastProperties;
-import fi.fmi.avi.converter.iwxxm.taf.TAFForecastProperties;
-import fi.fmi.avi.converter.iwxxm.taf.TAFProperties;
-import fi.fmi.avi.converter.iwxxm.taf.TAFScanningSupport;
+import fi.fmi.avi.converter.iwxxm.taf.*;
 import fi.fmi.avi.converter.iwxxm.v3_0.AbstractIWXXM30Scanner;
 import fi.fmi.avi.model.CloudLayer;
 import fi.fmi.avi.model.SurfaceWind;
 import fi.fmi.avi.model.taf.TAFAirTemperatureForecast;
-import icao.iwxxm30.AerodromeAirTemperatureForecastPropertyType;
-import icao.iwxxm30.AerodromeAirTemperatureForecastType;
-import icao.iwxxm30.AerodromeCloudForecastType;
-import icao.iwxxm30.AerodromeSurfaceWindForecastType;
-import icao.iwxxm30.CloudLayerPropertyType;
-import icao.iwxxm30.MeteorologicalAerodromeForecastPropertyType;
-import icao.iwxxm30.MeteorologicalAerodromeForecastType;
-import icao.iwxxm30.TAFType;
+import icao.iwxxm30.*;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static fi.fmi.avi.converter.iwxxm.taf.TAFBaseForecastProperties.Name.TEMPERATURES;
+import static fi.fmi.avi.converter.iwxxm.taf.TAFForecastProperties.Name.*;
+import static fi.fmi.avi.converter.iwxxm.taf.TAFProperties.Name.*;
 
 public class TAFIWXXMScanner extends AbstractIWXXM30Scanner {
     public static List<ConversionIssue> collectTAFProperties(final TAFType input, final ReferredObjectRetrievalContext refCtx, final TAFProperties properties,
@@ -147,18 +130,19 @@ public class TAFIWXXMScanner extends AbstractIWXXM30Scanner {
     private static TAFCloudForecastProperties setCloudForecast(final AerodromeCloudForecastType input, final List<ConversionIssue> issueList) {
         final TAFCloudForecastProperties prop = new TAFCloudForecastProperties();
 
-        if (input.getVerticalVisibility() == null //
-                || input.getVerticalVisibility().isNil() //
-                || !input.getVerticalVisibility().getValue().getNilReason().isEmpty()) {
-            prop.set(TAFCloudForecastProperties.Name.VERTICAL_VISIBILITY_MISSING, true);
-        } else if (input.getVerticalVisibility() != null) {
-            asNumericMeasure(input.getVerticalVisibility().getValue())//
-                    .ifPresent(nm -> prop.set(TAFCloudForecastProperties.Name.VERTICAL_VISIBILITY, nm));
+        if (input.getVerticalVisibility() != null) {
+            if (input.getVerticalVisibility().isNil() || !input.getVerticalVisibility().getValue().getNilReason().isEmpty()) {
+                prop.set(TAFCloudForecastProperties.Name.VERTICAL_VISIBILITY_MISSING, true);
+            } else {
+                asNumericMeasure(input.getVerticalVisibility().getValue())//
+                        .ifPresent(nm -> prop.set(TAFCloudForecastProperties.Name.VERTICAL_VISIBILITY, nm));
+            }
         }
         prop.set(TAFCloudForecastProperties.Name.CLOUD_LAYER, setCloudLayers(input.getLayer(), issueList));
 
-        if (!prop.contains(TAFCloudForecastProperties.Name.VERTICAL_VISIBILITY) && prop.getList(TAFCloudForecastProperties.Name.CLOUD_LAYER, CloudLayer.class)
-                .isEmpty()) {
+        if (!prop.contains(TAFCloudForecastProperties.Name.VERTICAL_VISIBILITY)
+                && !prop.contains(TAFCloudForecastProperties.Name.VERTICAL_VISIBILITY_MISSING)
+                && prop.getList(TAFCloudForecastProperties.Name.CLOUD_LAYER, CloudLayer.class).isEmpty()) {
             issueList.add(new ConversionIssue(ConversionIssue.Type.MISSING_DATA, "No vertical visibility or cloud layers in forecast"));
         }
         return prop;

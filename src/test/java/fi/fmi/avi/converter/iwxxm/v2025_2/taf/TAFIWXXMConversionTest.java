@@ -165,4 +165,17 @@ public class TAFIWXXMConversionTest implements IWXXMConverterTests {
         assertThat(codes).isNotEmpty().contains("+FC");
         assertThat(WeatherImpl.WEATHER_CODES.keySet()).containsAll(codes);
     }
+
+    @Test
+    public void convertingLayeredCloudsFromIwxxm30DoesNotAddVerticalVisibility() throws Exception {
+        final TAF input = assertThatConversionResult(converter.convertMessage(
+                readResourceToString("/fi/fmi/avi/converter/iwxxm/v3_0/taf-A5-1.xml"), IWXXMConverter.IWXXM30_STRING_TO_TAF_POJO))
+                .isSuccessful().getMessage();
+        assertThat(input.getBaseForecast().get().getCloud().get().isVerticalVisibilityMissing()).isFalse();
+
+        final Document xml = assertThatConversionResult(converter.convertMessage(input, IWXXMConverter.TAF_POJO_TO_IWXXM2025_2_DOM))
+                .isSuccessful().getMessage();
+        assertThat(xml.getElementsByTagNameNS(IWXXM_2025_2_NAMESPACE, "layer").getLength()).isEqualTo(6);
+        assertThat(xml.getElementsByTagNameNS(IWXXM_2025_2_NAMESPACE, "verticalVisibility").getLength()).isZero();
+    }
 }
