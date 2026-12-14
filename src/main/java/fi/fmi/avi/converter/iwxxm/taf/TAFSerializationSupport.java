@@ -5,22 +5,13 @@ import fi.fmi.avi.converter.ConversionIssue;
 import fi.fmi.avi.converter.ConversionResult;
 import fi.fmi.avi.converter.iwxxm.AbstractIWXXMSerializer;
 import fi.fmi.avi.converter.iwxxm.IWXXMConverterBase;
-import fi.fmi.avi.model.AviationCodeListUser;
+import fi.fmi.avi.model.*;
 import fi.fmi.avi.model.AviationCodeListUser.PermissibleUsage;
 import fi.fmi.avi.model.AviationCodeListUser.PermissibleUsageReason;
-import fi.fmi.avi.model.CloudLayer;
-import fi.fmi.avi.model.PartialOrCompleteTimeInstant;
-import fi.fmi.avi.model.PartialOrCompleteTimePeriod;
-import fi.fmi.avi.model.Weather;
 import fi.fmi.avi.model.taf.TAF;
 import fi.fmi.avi.model.taf.TAFChangeForecast;
 import fi.fmi.avi.model.taf.TAFForecast;
-import net.opengis.gml32.ReferenceType;
-import net.opengis.gml32.TimeInstantPropertyType;
-import net.opengis.gml32.TimeInstantType;
-import net.opengis.gml32.TimePeriodPropertyType;
-import net.opengis.gml32.TimePeriodType;
-import net.opengis.gml32.TimePositionType;
+import net.opengis.gml32.*;
 
 import javax.xml.datatype.DatatypeConfigurationException;
 import javax.xml.datatype.DatatypeFactory;
@@ -179,7 +170,8 @@ public final class TAFSerializationSupport extends IWXXMConverterBase {
                         source.getTranslatedBulletinReceptionTime().map(time -> factory.newXMLGregorianCalendar(formatTime(time))).orElse(null));
                 writer.setTranslationCentre(source.getTranslationCentreDesignator().orElse(null), source.getTranslationCentreName().orElse(null));
                 source.getTranslationTime().map(time -> factory.newXMLGregorianCalendar(formatTime(time))).ifPresent(writer::setTranslationTime);
-                if (result.getStatus() != ConversionResult.Status.SUCCESS) {
+                // Before rendering, getStatus() returns FAIL because the converted message has not been set yet.
+                if (result.getConversionIssues().stream().anyMatch(issue -> issue.getSeverity() == ConversionIssue.Severity.ERROR)) {
                     source.getTranslatedTAC().ifPresent(writer::setTranslationFailedTac);
                 }
             }

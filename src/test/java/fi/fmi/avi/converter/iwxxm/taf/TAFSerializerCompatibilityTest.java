@@ -1,6 +1,9 @@
 package fi.fmi.avi.converter.iwxxm.taf;
 
-import fi.fmi.avi.converter.*;
+import fi.fmi.avi.converter.AviMessageConverter;
+import fi.fmi.avi.converter.ConversionIssue;
+import fi.fmi.avi.converter.ConversionResult;
+import fi.fmi.avi.converter.ConversionSpecification;
 import fi.fmi.avi.converter.iwxxm.IWXXMConverterTests;
 import fi.fmi.avi.converter.iwxxm.IWXXMTestConfiguration;
 import fi.fmi.avi.converter.iwxxm.conf.IWXXMConverter;
@@ -16,7 +19,9 @@ import fi.fmi.avi.model.taf.immutable.TAFAirTemperatureForecastImpl;
 import fi.fmi.avi.model.taf.immutable.TAFBaseForecastImpl;
 import fi.fmi.avi.model.taf.immutable.TAFChangeForecastImpl;
 import fi.fmi.avi.model.taf.immutable.TAFImpl;
-import org.junit.*;
+import org.junit.AfterClass;
+import org.junit.BeforeClass;
+import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.Parameterized;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
@@ -88,6 +93,10 @@ public class TAFSerializerCompatibilityTest implements IWXXMConverterTests {
         return assertThatConversionResult(converter.convertMessage(readResourceToString(resources + name), parser)).isSuccessful().getMessage();
     }
 
+    private TAF translatedWithOriginalTac() throws Exception {
+        return TAFImpl.Builder.from(source("taf-translated.xml")).setTranslatedTAC("original TAC").build();
+    }
+
     private Document serialize(final TAF input) {
         return assertThatConversionResult(converter.convertMessage(input, domSerializer)).isSuccessful().getMessage();
     }
@@ -141,13 +150,14 @@ public class TAFSerializerCompatibilityTest implements IWXXMConverterTests {
 
     @Test
     public void explicitUsageAndTranslationMetadataArePreserved() throws Exception {
-        final TAF input = TAFImpl.Builder.from(source("taf-translated.xml"))
+        final TAF input = TAFImpl.Builder.from(translatedWithOriginalTac())
                 .setPermissibleUsage(AviationCodeListUser.PermissibleUsage.NON_OPERATIONAL)
                 .setPermissibleUsageReason(AviationCodeListUser.PermissibleUsageReason.EXERCISE).setPermissibleUsageSupplementary("exercise").build();
         final Element root = serialize(input).getDocumentElement();
         assertThat(root.getAttribute("permissibleUsage")).isEqualTo("NON-OPERATIONAL");
         assertThat(root.getAttribute("permissibleUsageReason")).isEqualTo("EXERCISE");
         assertThat(root.getAttribute("permissibleUsageSupplementary")).isEqualTo("exercise");
+        assertThat(root.hasAttribute("translationFailedTAC")).isFalse();
         assertThat(input.getTranslatedBulletinID()).hasValueSatisfying(expected ->
                 assertThat(root.getAttribute("translatedBulletinID")).isEqualTo(expected));
         assertThat(input.getTranslatedBulletinReceptionTime()).hasValueSatisfying(expected ->
@@ -190,7 +200,7 @@ public class TAFSerializerCompatibilityTest implements IWXXMConverterTests {
 
     @Test
     public void baseForecastWithCavokOmitsConflictingVisibility() throws Exception {
-        final TAF original = source("taf-A5-1.xml");
+        final TAF original = translatedWithOriginalTac();
         final TAF input = TAFImpl.Builder.from(original).setBaseForecast(TAFBaseForecastImpl.Builder.from(original.getBaseForecast().get())
                 .setCeilingAndVisibilityOk(true).build()).build();
         final ConversionResult<Document> result = converter.convertMessage(input, domSerializer);
@@ -199,6 +209,7 @@ public class TAFSerializerCompatibilityTest implements IWXXMConverterTests {
         assertThat(result.getConvertedMessage()).hasValueSatisfying(xml ->
                 assertThat(baseForecast(xml).getElementsByTagNameNS(namespace, "prevailingVisibility").getLength())
                         .as("prevailingVisibility elements in a CAVOK base forecast").isZero());
+        assertThat(result.getConvertedMessage().get().getDocumentElement().hasAttribute("translationFailedTAC")).isFalse();
         assertThatConversionResult(result).hasNoIssueContaining("MeteorologicalAerodromeForecast-1");
     }
 
@@ -304,7 +315,7 @@ public class TAFSerializerCompatibilityTest implements IWXXMConverterTests {
 
     @Test
     public void outOfBoundsChangeForecastRetainsBothErrorsAndOutput() throws Exception {
-        final TAF original = source("taf-A5-1.xml");
+        final TAF original = translatedWithOriginalTac();
         final TAFChangeForecast change = original.getChangeForecasts().get().get(0);
         final ZonedDateTime start = original.getValidityTime().get().getStartTime().get().getCompleteTime().get().minusHours(1);
         final ZonedDateTime end = original.getValidityTime().get().getEndTime().get().getCompleteTime().get().plusHours(1);
@@ -315,7 +326,7 @@ public class TAFSerializerCompatibilityTest implements IWXXMConverterTests {
         assertThatConversionResult(result).hasStatus(ConversionResult.Status.WITH_ERRORS)
                 .hasIssue(ConversionIssue.Severity.ERROR, ConversionIssue.Type.LOGICAL, "before TAF validity start time")
                 .hasIssue(ConversionIssue.Severity.ERROR, ConversionIssue.Type.LOGICAL, "after TAF validity end time");
-        assertThat(result.getConvertedMessage()).isPresent();
+        assertThat(result.getConvertedMessage()).hasValueSatisfying(xml -> assertThat(xml).contains("translationFailedTAC=\"original TAC\""));
     }
 
     @Test
