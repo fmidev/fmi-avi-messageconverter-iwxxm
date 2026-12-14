@@ -100,7 +100,8 @@ public class TAFIWXXMScanner extends AbstractIWXXM30Scanner {
         TAFScanningSupport.collectWeather(input.getWeather(), props, hints, issueList);
 
         if (input.getSurfaceWind() != null) {
-            props.set(SURFACEWIND, setSurfaceWind(input.getSurfaceWind().getAerodromeSurfaceWindForecast()));
+            TAFScanningSupport.resolveForecast(input.getSurfaceWind(), input.getSurfaceWind().getHref(), AerodromeSurfaceWindForecastType.class,
+                    refCtx, issueList).ifPresent(wind -> props.set(SURFACEWIND, setSurfaceWind(wind)));
         }
 
         if (input.getCloud() != null && hasNothingOfOperationalSignificance(input.getCloud().getNilReason())) {

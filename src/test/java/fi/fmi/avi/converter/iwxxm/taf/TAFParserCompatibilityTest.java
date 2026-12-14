@@ -26,6 +26,7 @@ import java.util.Collection;
 import java.util.Optional;
 
 import static fi.fmi.avi.converter.iwxxm.ConversionResultAssertion.assertThatConversionResult;
+import static fi.fmi.avi.model.AviationCodeListUser.CODELIST_VALUE_NIL_REASON_MISSING;
 import static fi.fmi.avi.model.AviationCodeListUser.CODELIST_VALUE_NIL_REASON_UNKNOWN;
 import static fi.fmi.avi.model.AviationCodeListUser.RelationalOperator.ABOVE;
 import static fi.fmi.avi.model.AviationCodeListUser.RelationalOperator.BELOW;
@@ -96,8 +97,23 @@ public class TAFParserCompatibilityTest implements IWXXMConverterTests {
     }
 
     @Test
+    public void missingSurfaceWindForecastFailsConversion() throws Exception {
+        for (final boolean withNilReason : new boolean[]{true, false}) {
+            final Document xml = readDocumentFromResource(resourceDirectory + "taf-A5-1.xml");
+            final Element wind = (Element) xml.getElementsByTagNameNS(xml.getDocumentElement().getNamespaceURI(), "surfaceWind").item(0);
+            wind.setTextContent("");
+            if (withNilReason) {
+                wind.setAttribute("nilReason", CODELIST_VALUE_NIL_REASON_MISSING);
+            }
+            assertThatConversionResult(converter.convertMessage(xml, domSpecification))
+                    .hasIssue(ConversionIssue.Severity.ERROR, ConversionIssue.Type.MISSING_DATA, "SurfaceWind")
+                    .hasStatus(ConversionResult.Status.FAIL);
+        }
+    }
+
+    @Test
     public void unresolvedForecastReferencesFailConversion() throws Exception {
-        for (final String name : new String[]{"cloud", "baseForecast", "changeForecast"}) {
+        for (final String name : new String[]{"cloud", "baseForecast", "changeForecast", "surfaceWind"}) {
             final Document xml = readDocumentFromResource(resourceDirectory + "taf-A5-1.xml");
             replaceWithReference((Element) xml.getElementsByTagNameNS(xml.getDocumentElement().getNamespaceURI(), name).item(0), "missing");
             assertThatConversionResult(converter.convertMessage(xml, domSpecification))
